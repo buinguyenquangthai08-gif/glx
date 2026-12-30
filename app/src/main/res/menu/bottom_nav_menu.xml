@@ -1,0 +1,18 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_framework"
+        android:icon="@drawable/ic_nav_framework"
+        android:title="@string/tab_framework" />
+    <item
+        android:id="@+id/nav_signs"
+        android:icon="@drawable/ic_nav_signs"
+        android:title="@string/tab_signs" />
+    <item
+        android:id="@+id/nav_exams"
+        android:icon="@drawable/ic_nav_exams"
+        android:title="@string/tab_exams" />
+    <item
+        android:id="@+id/nav_practice"
+        android:icon="@drawable/ic_nav_critical"
+        android:title="@string/tab_practice" />
+</menu>

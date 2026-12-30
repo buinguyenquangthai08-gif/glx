@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">B-Pass 48H</string>
+    <string name="tab_framework">Khung</string>
+    <string name="tab_signs">Biển báo</string>
+    <string name="tab_exams">30 Đề</string>
+    <string name="tab_practice">Điểm liệt</string>
+
+    <string name="exam_mode_real">Thi Thật</string>
+    <string name="exam_mode_practice">Luyện Nhanh</string>
+    <string name="submit_exam">Nộp bài</string>
+    <string name="btn_prev">Trước</string>
+    <string name="btn_next">Tiếp</string>
+    <string name="btn_flag">Đánh dấu</string>
+    <string name="btn_flagged">Đã đánh dấu</string>
+    <string name="btn_open_framework">Mở Khung Dạng Này</string>
+    <string name="btn_test_5">Test nhanh 5 câu dạng này</string>
+    <string name="btn_sign_reflex">Luyện phản xạ Biển báo (30 giây)</string>
+</resources>

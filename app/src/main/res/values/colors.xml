@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light Mode palette (clean, crisp daylight study) -->
+    <color name="bg_canvas">#F1F5F9</color>
+    <color name="bg_surface">#FFFFFF</color>
+    <color name="bg_surface_elevated">#E8EEF5</color>
+    <color name="bg_nav">#FFFFFF</color>
+    <color name="border_subtle">#CBD5E1</color>
+
+    <color name="text_primary">#0F172A</color>
+    <color name="text_secondary">#475569</color>
+    <color name="text_tertiary">#64748B</color>
+
+    <!-- Semantic Accents -->
+    <color name="accent_emerald">#059669</color>
+    <color name="accent_emerald_soft">#D1FAE5</color>
+    <color name="accent_emerald_text">#065F46</color>
+
+    <color name="accent_sky">#0284C7</color>
+    <color name="accent_sky_soft">#E0F2FE</color>
+    <color name="accent_sky_text">#075985</color>
+
+    <color name="accent_amber">#D97706</color>
+    <color name="accent_amber_soft">#FEF3C7</color>
+    <color name="accent_amber_text">#92400E</color>
+
+    <color name="accent_crimson">#DC2626</color>
+    <color name="accent_crimson_soft">#FEE2E2</color>
+    <color name="accent_crimson_text">#991B1B</color>
+
+    <color name="accent_violet">#7C3AED</color>
+    <color name="accent_violet_soft">#EDE9FE</color>
+
+    <color name="on_accent">#FFFFFF</color>
+    <color name="sign_bg_white">#FFFFFF</color>
+    <color name="sign_red">#DC2626</color>
+    <color name="sign_yellow">#FACC15</color>
+    <color name="sign_blue">#1D4ED8</color>
+    <color name="sign_black">#0F172A</color>
+    <color name="sign_gray">#64748B</color>
+
+    <color name="ic_launcher_bg">#0B1120</color>
+</resources>

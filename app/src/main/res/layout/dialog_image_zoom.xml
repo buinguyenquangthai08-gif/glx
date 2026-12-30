@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#EE020617">
+
+    <vn.bpass48h.gplx.util.ZoomableImageView
+        android:id="@+id/zoomImageView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="Phóng to hình minh họa" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="28dp"
+        android:background="@drawable/bg_pill_elevated"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="6dp"
+        android:text="Chụm 2 ngón hoặc chạm đúp để phóng to"
+        android:textColor="@color/text_primary"
+        android:textSize="12sp" />
+
+    <ImageButton
+        android:id="@+id/btnCloseZoom"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="16dp"
+        android:background="@drawable/bg_pill_elevated"
+        android:contentDescription="Đóng"
+        android:src="@drawable/ic_close"
+        app:tint="@color/text_primary" />
+</FrameLayout>

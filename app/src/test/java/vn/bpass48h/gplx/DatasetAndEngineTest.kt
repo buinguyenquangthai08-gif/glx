@@ -215,4 +215,112 @@ class DatasetAndEngineTest {
         assertTrue(res.valid)
         assertEquals(1, res.criticalCount)
     }
+
+    private fun countWords(text: String): Int {
+        val cleaned = text.replace(Regex("[-–—→>+<=|:;,./()\\[\\]{}'\"!?🚨✅🧠👀💡•*]+"), " ")
+        return cleaned.split(Regex("\\s+")).count { tok -> tok.any { it.isLetterOrDigit() } }
+    }
+
+    @Test
+    fun bundledDataset_all600HaveUltraShort3BlocksWithoutLegalFluff() {
+        val qs = loadBundledQuestions()
+        val banned = listOf("theo luật", "căn cứ", "theo quy chuẩn", "theo quy định", "nghị định", "thông tư")
+        for (q in qs) {
+            val wp = countWords(q.patternName)
+            val wq = countWords(q.quickSolve)
+            val wh = countWords(q.hackTip)
+            assertTrue("q${q.id} DẠNG too long ($wp): ${q.patternName}", wp in 1..6)
+            assertTrue("q${q.id} CHỐT too long ($wq): ${q.quickSolve}", wq in 1..15)
+            assertTrue("q${q.id} KHUNG too long ($wh): ${q.hackTip}", wh in 1..10)
+            for (bp in banned) {
+                assertFalse("q${q.id} quickSolve contains '$bp': ${q.quickSolve}", q.quickSolve.lowercase().contains(bp))
+                assertFalse("q${q.id} hackTip contains '$bp': ${q.hackTip}", q.hackTip.lowercase().contains(bp))
+            }
+        }
+    }
+
+    @Test
+    fun examInProgress_saveAndRestorePreservesAnswersIndexAndTimer() {
+        val qIds = listOf(1, 2, 3, 4, 5)
+        val answers = linkedMapOf(1 to 1, 3 to 0, 5 to 2)
+        val flags = setOf(2, 5)
+
+        val restored = vn.bpass48h.gplx.data.ExamStateCodec.buildInProgress(
+            examId = 7,
+            title = "Đề 07 — Hạng B",
+            isOfficial = true,
+            isPracticeMode = true,
+            questionIdsJson = vn.bpass48h.gplx.data.ExamStateCodec.encodeIntList(qIds),
+            answersJson = vn.bpass48h.gplx.data.ExamStateCodec.encodeAnswers(answers),
+            flaggedIdsJson = vn.bpass48h.gplx.data.ExamStateCodec.encodeIntList(flags),
+            currentIndex = 3,
+            remainingSeconds = 845,
+            updatedAtMs = 1700000000000L
+        )
+
+        assertEquals(7, restored.examId)
+        assertEquals(qIds, restored.questionIds)
+        assertEquals(answers, restored.answers)
+        assertEquals(flags, restored.flaggedIds)
+        assertEquals(3, restored.currentIndex)
+        assertEquals(845, restored.remainingSeconds)
+        assertTrue(restored.isPracticeMode)
+
+        // Filtering stale IDs keeps only active answers
+        val filtered = vn.bpass48h.gplx.data.ExamStateCodec.filterAnswersForQuestions(
+            restored.answers,
+            listOf(1, 4, 5)
+        )
+        assertEquals(mapOf(1 to 1, 5 to 2), filtered)
+    }
+
+    @Test
+    fun examHistory_roundTripPreservesWrongIdsAndAnswers() {
+        val qs = loadBundledQuestions()
+        val map = qs.associateBy { it.id }
+        val examIds = ExamEngine.generateRandomExam(qs, Random(123))
+        val examQs = examIds.map { map.getValue(it) }
+        val nonCrits = examQs.filter { !it.isCritical }
+        val critQ = examQs.first { it.isCritical }
+
+        val answers = LinkedHashMap<Int, Int>()
+        examQs.forEach { answers[it.id] = it.correctIndex }
+        // Make 2 non-critical wrong and 1 unanswered
+        val wrong1 = nonCrits[0]
+        val wrong2 = nonCrits[1]
+        val blank1 = nonCrits[2]
+        answers[wrong1.id] = (wrong1.correctIndex + 1) % wrong1.options.size
+        answers[wrong2.id] = (wrong2.correctIndex + 1) % wrong2.options.size
+        answers.remove(blank1.id)
+        // Ensure critical correct
+        answers[critQ.id] = critQ.correctIndex
+
+        val graded = ExamEngine.grade(12, "Đề 12", examQs, answers, 520, true)
+        assertEquals(27, graded.score)
+        assertTrue(graded.passed)
+        assertEquals(setOf(wrong1.id, wrong2.id, blank1.id), graded.wrongQuestionIds.toSet())
+
+        val reloaded = vn.bpass48h.gplx.data.ExamStateCodec.buildHistoryAttempt(
+            rowId = 99L,
+            examId = 12,
+            isRandom = false,
+            score = graded.score,
+            total = graded.total,
+            passed = graded.passed,
+            failedCritical = graded.failedCritical,
+            failedCriticalIdsRaw = graded.failedCriticalIds.joinToString(","),
+            durationSec = graded.durationSec,
+            timestampMs = 1700000010000L,
+            questionIdsJson = vn.bpass48h.gplx.data.ExamStateCodec.encodeIntList(examIds),
+            answersJson = vn.bpass48h.gplx.data.ExamStateCodec.encodeAnswers(answers),
+            wrongIdsJson = vn.bpass48h.gplx.data.ExamStateCodec.encodeIntList(graded.wrongQuestionIds)
+        )
+
+        assertEquals(99L, reloaded.rowId)
+        assertEquals(12, reloaded.examId)
+        assertEquals(27, reloaded.score)
+        assertTrue(reloaded.passed)
+        assertEquals(answers, reloaded.answers)
+        assertEquals(graded.wrongQuestionIds, reloaded.wrongIds)
+    }
 }

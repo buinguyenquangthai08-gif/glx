@@ -88,6 +88,106 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- KHUNG CỨU MẠNG 1 TRANG (6 BLOCK TỐI GIẢN — ĐỌC 3 PHÚT) -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/BPass.Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            app:strokeColor="@color/accent_emerald"
+            app:strokeWidth="1.5dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_pill_amber"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="3dp"
+                    android:text="⚡ KHUNG CỨU MẠNG 1 TRANG • ĐỌC 3 PHÚT"
+                    android:textColor="@color/accent_amber_text"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <!-- Block 1: Điểm liệt -->
+                <TextView
+                    android:id="@+id/tvRescue1"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_card_crimson_outline"
+                    android:lineSpacingMultiplier="1.28"
+                    android:padding="10dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13.5sp" />
+
+                <!-- Block 2: Sa hình -->
+                <TextView
+                    android:id="@+id/tvRescue2"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_card_emerald_outline"
+                    android:lineSpacingMultiplier="1.28"
+                    android:padding="10dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13.5sp" />
+
+                <!-- Block 3: Biển báo -->
+                <TextView
+                    android:id="@+id/tvRescue3"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_card_sky_outline"
+                    android:lineSpacingMultiplier="1.28"
+                    android:padding="10dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13.5sp" />
+
+                <!-- Block 4: Tốc độ & Khoảng cách -->
+                <TextView
+                    android:id="@+id/tvRescue4"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_card_amber_outline"
+                    android:lineSpacingMultiplier="1.28"
+                    android:padding="10dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13.5sp" />
+
+                <!-- Block 5: Con số bằng B 2025 -->
+                <TextView
+                    android:id="@+id/tvRescue5"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@color/bg_surface_elevated"
+                    android:lineSpacingMultiplier="1.28"
+                    android:padding="10dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13.5sp" />
+
+                <!-- Block 6: Kỹ thuật & Cấu tạo -->
+                <TextView
+                    android:id="@+id/tvRescue6"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@color/bg_surface_elevated"
+                    android:lineSpacingMultiplier="1.28"
+                    android:padding="10dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13.5sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
         <!-- 6. LỘ TRÌNH CẤP TỐC 48H -->
         <com.google.android.material.card.MaterialCardView
             style="@style/BPass.Card"

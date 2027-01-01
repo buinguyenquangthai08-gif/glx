@@ -7,6 +7,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
@@ -20,6 +22,7 @@ import vn.bpass48h.gplx.databinding.ActivityResultReviewBinding
 import vn.bpass48h.gplx.databinding.DialogImageZoomBinding
 import vn.bpass48h.gplx.databinding.ItemReviewQuestionBinding
 import vn.bpass48h.gplx.databinding.ItemWrongPatternBinding
+import vn.bpass48h.gplx.model.DrillIds
 import vn.bpass48h.gplx.model.ExamAttempt
 import vn.bpass48h.gplx.model.Question
 import vn.bpass48h.gplx.ui.MainActivity
@@ -88,11 +91,11 @@ class ResultReviewActivity : AppCompatActivity() {
         binding.tvVerdictReason.text = when {
             result.passed -> "Đạt chuẩn! Cần ≥ ${result.passThreshold}/${result.total} và không sai câu điểm liệt."
             result.failedCritical && result.score < result.passThreshold ->
-                "Lý do: Dính câu ĐIỂM LIỆT (#${result.failedCriticalIds.joinToString(", #")}) và thiếu điểm (cần ≥ ${result.passThreshold}/${result.total})."
+                "Lý do: Dính câu ĐIỂM LIỆT (#${result.failedCriticalIds.joinToString(", #")}) và thiếu điểm."
             result.failedCritical ->
-                "Lý do: Dính câu ĐIỂM LIỆT (#${result.failedCriticalIds.joinToString(", #")}) — đủ điểm vẫn bị trượt!"
+                "Lý do: Dính câu ĐIỂM LIỆT (#${result.failedCriticalIds.joinToString(", #")}) — đủ điểm vẫn trượt!"
             else ->
-                "Lý do: Thiếu điểm (${result.score}/${result.total}, cần tối thiểu ${result.passThreshold}/${result.total})."
+                "Lý do: Thiếu điểm (${result.score}/${result.total}, cần ≥ ${result.passThreshold}/${result.total})."
         }
 
         // Weakness Map
@@ -101,14 +104,14 @@ class ResultReviewActivity : AppCompatActivity() {
         } else {
             binding.cardWeaknessMap.visibility = View.VISIBLE
             binding.tvWeaknessSummary.text =
-                "Bản đồ Lỗ Hổng: Bạn sai ${result.wrongQuestionIds.size} câu thuộc ${result.weakPatterns.size} dạng"
+                "Bản đồ Lỗ Hổng: Sai ${result.wrongQuestionIds.size} câu thuộc ${result.weakPatterns.size} dạng"
             binding.containerWeakPatterns.removeAllViews()
             val inflater = LayoutInflater.from(this)
             for (stat in result.weakPatterns) {
                 val row = ItemWrongPatternBinding.inflate(inflater, binding.containerWeakPatterns, false)
                 row.tvPatternCount.text = "${stat.wrongCount} câu"
                 row.tvPatternLabel.text = stat.patternName
-                row.tvPatternAction.text = "Xem mẹo →"
+                row.tvPatternAction.text = "Xem khung →"
                 row.root.setOnClickListener { openFramework(stat.frameworkRef) }
                 binding.containerWeakPatterns.addView(row.root)
             }
@@ -123,10 +126,11 @@ class ResultReviewActivity : AppCompatActivity() {
                 startActivity(
                     Intent(this, ExamActivity::class.java).apply {
                         putExtra(ExamActivity.EXTRA_TITLE, "Chữa câu sai — $title")
-                        putExtra(ExamActivity.EXTRA_EXAM_ID, -1)
+                        putExtra(ExamActivity.EXTRA_EXAM_ID, DrillIds.RETRY_WRONG)
                         putExtra(ExamActivity.EXTRA_IS_OFFICIAL, false)
                         putExtra(ExamActivity.EXTRA_START_PRACTICE_MODE, true)
                         putExtra(ExamActivity.EXTRA_CLEAR_WRONG_ON_CORRECT, true)
+                        putExtra(ExamActivity.EXTRA_RESET_DRAFT, true)
                         putIntegerArrayListExtra(
                             ExamActivity.EXTRA_QUESTION_IDS,
                             ArrayList(result.wrongQuestionIds)
@@ -143,6 +147,7 @@ class ResultReviewActivity : AppCompatActivity() {
                     putExtra(ExamActivity.EXTRA_EXAM_ID, att.examId)
                     putExtra(ExamActivity.EXTRA_IS_OFFICIAL, isOfficial)
                     putExtra(ExamActivity.EXTRA_START_PRACTICE_MODE, false)
+                    putExtra(ExamActivity.EXTRA_RESET_DRAFT, true)
                     putIntegerArrayListExtra(ExamActivity.EXTRA_QUESTION_IDS, ArrayList(att.questionIds))
                 }
             )
@@ -157,18 +162,20 @@ class ResultReviewActivity : AppCompatActivity() {
         binding.rvReviewList.layoutManager = LinearLayoutManager(this)
         binding.rvReviewList.adapter = adapter
 
+        binding.chipWrong.text = "Chỉ xem câu sai (${result.wrongQuestionIds.size})"
         binding.chipAll.text = "Tất cả (${allItems.size})"
-        binding.chipWrong.text = "Câu sai (${result.wrongQuestionIds.size})"
         binding.chipCritical.text = "Điểm liệt (${allItems.count { it.question.isCritical }})"
 
         binding.chipGroupFilter.setOnCheckedStateChangeListener { _, checkedIds ->
-            applyFilter(checkedIds.firstOrNull() ?: R.id.chipAll)
+            applyFilter(checkedIds.firstOrNull() ?: R.id.chipWrong)
         }
-        // Default to showing wrong questions if user got any wrong, else all
+
+        // Always default to "Chỉ xem câu sai" when there are wrong questions!
         if (result.wrongQuestionIds.isNotEmpty()) {
             binding.chipWrong.isChecked = true
             applyFilter(R.id.chipWrong)
         } else {
+            binding.chipAll.isChecked = true
             applyFilter(R.id.chipAll)
         }
     }
@@ -217,6 +224,8 @@ class ResultReviewActivity : AppCompatActivity() {
             val item = getItem(position)
             val q = item.question
             val ctx = holder.itemView.context
+            val dp = ctx.resources.displayMetrics.density
+
             with(holder.b) {
                 if (item.isCorrect) {
                     tvReviewStatus.text = "ĐÚNG"
@@ -229,9 +238,9 @@ class ResultReviewActivity : AppCompatActivity() {
                     tvReviewStatus.setTextColor(ContextCompat.getColor(ctx, R.color.accent_crimson_text))
                     cardReview.strokeColor = ContextCompat.getColor(ctx, R.color.accent_crimson)
                 }
-                tvReviewPattern.text = "🏷️ ${q.patternName}"
+                tvReviewId.text = "Câu ${item.displayIndex} • ID #${q.id}"
                 tvReviewCritical.visibility = if (q.isCritical) View.VISIBLE else View.GONE
-                tvReviewQuestion.text = "Câu ${item.displayIndex} (ID #${q.id}): ${q.question}"
+                tvReviewQuestion.text = q.question
 
                 if (!q.image.isNullOrBlank()) {
                     ivReviewImage.visibility = View.VISIBLE
@@ -241,28 +250,45 @@ class ResultReviewActivity : AppCompatActivity() {
                     ivReviewImage.visibility = View.GONE
                 }
 
-                if (item.isCorrect) {
-                    tvChosenAnswer.visibility = View.GONE
-                } else {
-                    tvChosenAnswer.visibility = View.VISIBLE
-                    tvChosenAnswer.text = if (item.chosenIndex == null) {
-                        "✗ Bạn chưa chọn đáp án"
-                    } else {
-                        "✗ Bạn chọn: (${item.chosenIndex + 1}) ${q.options.getOrNull(item.chosenIndex) ?: ""}"
+                // Render compact answer cards: red border = chosen wrong, green border = correct
+                containerReviewOptions.removeAllViews()
+                q.options.forEachIndexed { idx, optText ->
+                    val isRight = idx == q.correctIndex
+                    val isChosen = idx == item.chosenIndex
+                    val row = TextView(ctx).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = (5 * dp).toInt() }
+                        setPadding((10 * dp).toInt(), (7 * dp).toInt(), (10 * dp).toInt(), (7 * dp).toInt())
+                        textSize = 12.5f
+                        when {
+                            isRight -> {
+                                setBackgroundResource(R.drawable.bg_option_correct)
+                                setTextColor(ContextCompat.getColor(ctx, R.color.accent_emerald_text))
+                                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                                text = "✓ (${idx + 1}) $optText"
+                            }
+                            isChosen && !isRight -> {
+                                setBackgroundResource(R.drawable.bg_option_wrong)
+                                setTextColor(ContextCompat.getColor(ctx, R.color.accent_crimson_text))
+                                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                                text = "✗ Bạn chọn (${idx + 1}): $optText"
+                            }
+                            else -> {
+                                setBackgroundColor(ContextCompat.getColor(ctx, R.color.bg_surface_elevated))
+                                setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
+                                text = "(${idx + 1}) $optText"
+                            }
+                        }
                     }
+                    containerReviewOptions.addView(row)
                 }
-                tvCorrectAnswer.text = "✓ Đáp án đúng: (${q.correctIndex + 1}) ${q.options[q.correctIndex]}"
 
-                val emerald = ContextCompat.getColor(ctx, R.color.accent_emerald)
-                val amber = ContextCompat.getColor(ctx, R.color.accent_amber)
-                tvQuickSolve.text = TextFormatter.formatBold(
-                    "🎯 CÁCH CHỐT ĐÁP ÁN: ${q.quickSolve}",
-                    emerald
-                )
-                tvHackTip.text = TextFormatter.formatBold(
-                    "💡 MẸO 3 GIÂY: ${q.hackTip}",
-                    amber
-                )
+                // Ultra-short 3-Block breakdown
+                tvBlockPattern.text = "👀 DẠNG: ${q.patternName}"
+                tvBlockChot.text = "✅ CHỐT: ${q.quickSolve}"
+                tvBlockKhung.text = "🧠 KHUNG: ${q.hackTip}"
                 btnOpenFramework.setOnClickListener { onOpenFramework(q.frameworkRef) }
             }
         }

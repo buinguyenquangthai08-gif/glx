@@ -8,6 +8,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -19,12 +20,14 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import vn.bpass48h.gplx.BPassApp
 import vn.bpass48h.gplx.R
 import vn.bpass48h.gplx.data.ExamEngine
+import vn.bpass48h.gplx.data.ExamStateCodec
 import vn.bpass48h.gplx.databinding.ActivityExamBinding
 import vn.bpass48h.gplx.databinding.DialogImageZoomBinding
 import vn.bpass48h.gplx.databinding.ItemAnswerOptionBinding
 import vn.bpass48h.gplx.databinding.ItemQuestionSlotBinding
 import vn.bpass48h.gplx.model.ChapterMeta
 import vn.bpass48h.gplx.model.ExamAttempt
+import vn.bpass48h.gplx.model.ExamInProgress
 import vn.bpass48h.gplx.model.Question
 import vn.bpass48h.gplx.ui.MainActivity
 import vn.bpass48h.gplx.ui.review.ResultReviewActivity
@@ -49,6 +52,7 @@ class ExamActivity : AppCompatActivity() {
     private var timer: CountDownTimer? = null
     private var remainingSec: Int = ExamEngine.EXAM_DURATION_SECONDS
     private var startedAtMs: Long = 0L
+    private var lastTickSaveSec: Int = -1
     private var submitted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,15 +66,49 @@ class ExamActivity : AppCompatActivity() {
         isOfficial = intent.getBooleanExtra(EXTRA_IS_OFFICIAL, true)
         isPracticeMode = intent.getBooleanExtra(EXTRA_START_PRACTICE_MODE, false)
         clearWrongOnCorrect = intent.getBooleanExtra(EXTRA_CLEAR_WRONG_ON_CORRECT, false)
+        val resetDraft = intent.getBooleanExtra(EXTRA_RESET_DRAFT, false)
 
-        val ids = intent.getIntegerArrayListExtra(EXTRA_QUESTION_IDS) ?: arrayListOf()
-        questions = repo.getQuestionsByIds(ids)
+        if (resetDraft) {
+            repo.db.clearInProgress(examId)
+        }
+
+        val incomingIds = intent.getIntegerArrayListExtra(EXTRA_QUESTION_IDS) ?: arrayListOf()
+        val savedDraft = if (!resetDraft) repo.db.getInProgress(examId) else null
+
+        if (savedDraft != null && savedDraft.questionIds.isNotEmpty() && (examId >= 0 || savedDraft.questionIds == incomingIds)) {
+            val activeIds = if (examId >= 0) savedDraft.questionIds else incomingIds
+            questions = repo.getQuestionsByIds(activeIds)
+            if (questions.isNotEmpty()) {
+                answers.putAll(ExamStateCodec.filterAnswersForQuestions(savedDraft.answers, activeIds))
+                flaggedIds.addAll(savedDraft.flaggedIds.filter { it in activeIds })
+                currentIndex = savedDraft.currentIndex.coerceIn(0, questions.lastIndex)
+                remainingSec = if (savedDraft.remainingSeconds > 0) savedDraft.remainingSeconds else ExamEngine.EXAM_DURATION_SECONDS
+                isPracticeMode = savedDraft.isPracticeMode
+                if (answers.isNotEmpty() || currentIndex > 0) {
+                    Toast.makeText(
+                        this,
+                        "Đã khôi phục bài đang làm (câu ${currentIndex + 1}/${questions.size} • ${answers.size} đã chọn)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        } else {
+            questions = repo.getQuestionsByIds(incomingIds)
+            if (savedDraft != null && questions.isNotEmpty()) {
+                // Dynamic drill (e.g., wrong list changed) — restore still-relevant answers safely
+                val qIds = questions.map { it.id }
+                answers.putAll(ExamStateCodec.filterAnswersForQuestions(savedDraft.answers, qIds))
+                currentIndex = savedDraft.currentIndex.coerceIn(0, questions.lastIndex)
+            }
+        }
+
         if (questions.isEmpty()) {
             finish()
             return
         }
 
-        startedAtMs = System.currentTimeMillis()
+        val elapsedAlready = (ExamEngine.EXAM_DURATION_SECONDS - remainingSec).coerceAtLeast(0)
+        startedAtMs = System.currentTimeMillis() - elapsedAlready * 1000L
         binding.tvExamHeaderTitle.text = examTitle
 
         setupModeToggle()
@@ -79,7 +117,8 @@ class ExamActivity : AppCompatActivity() {
         setupBackHandling()
 
         if (isOfficial) {
-            startCountdown()
+            binding.tvTimer.text = TextFormatter.formatTimer(remainingSec)
+            startCountdown(remainingSec)
         } else {
             binding.tvTimer.text = "${questions.size} câu"
         }
@@ -87,11 +126,39 @@ class ExamActivity : AppCompatActivity() {
         renderCurrentQuestion()
     }
 
+    override fun onPause() {
+        super.onPause()
+        if (!submitted) {
+            persistDraftNow()
+        }
+    }
+
+    private fun persistDraftNow() {
+        if (submitted || !::questions.isInitialized || questions.isEmpty()) return
+        // Avoid cluttering DB with untouched fresh question-0 exam
+        if (answers.isEmpty() && currentIndex == 0 && flaggedIds.isEmpty()) return
+        BPassApp.repo(this).db.saveInProgress(
+            ExamInProgress(
+                examId = examId,
+                title = examTitle,
+                isOfficial = isOfficial,
+                isPracticeMode = isPracticeMode,
+                questionIds = questions.map { it.id },
+                answers = LinkedHashMap(answers),
+                flaggedIds = HashSet(flaggedIds),
+                currentIndex = currentIndex,
+                remainingSeconds = remainingSec,
+                updatedAtMs = System.currentTimeMillis()
+            )
+        )
+    }
+
     private fun setupModeToggle() {
         binding.modeToggleGroup.check(if (isPracticeMode) R.id.btnModePractice else R.id.btnModeReal)
         binding.modeToggleGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
             isPracticeMode = checkedId == R.id.btnModePractice
+            persistDraftNow()
             renderCurrentQuestion()
             slotAdapter.notifyDataSetChanged()
         }
@@ -100,12 +167,12 @@ class ExamActivity : AppCompatActivity() {
     private fun setupSlots() {
         slotAdapter = SlotAdapter { idx ->
             currentIndex = idx
+            persistDraftNow()
             renderCurrentQuestion()
         }
         binding.rvQuickSlots.layoutManager =
             LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         binding.rvQuickSlots.adapter = slotAdapter
-
         binding.btnOpenGrid.setOnClickListener { showFullGridSheet() }
     }
 
@@ -115,18 +182,21 @@ class ExamActivity : AppCompatActivity() {
         binding.btnPrev.setOnClickListener {
             if (currentIndex > 0) {
                 currentIndex--
+                persistDraftNow()
                 renderCurrentQuestion()
             }
         }
         binding.btnFlag.setOnClickListener {
             val q = questions[currentIndex]
             if (!flaggedIds.add(q.id)) flaggedIds.remove(q.id)
+            persistDraftNow()
             updateFlagButton(q)
             slotAdapter.notifyItemChanged(currentIndex)
         }
         binding.btnNext.setOnClickListener {
             if (currentIndex < questions.lastIndex) {
                 currentIndex++
+                persistDraftNow()
                 renderCurrentQuestion()
             } else {
                 confirmSubmit()
@@ -145,13 +215,18 @@ class ExamActivity : AppCompatActivity() {
         )
     }
 
-    private fun startCountdown() {
+    private fun startCountdown(startSec: Int) {
         timer?.cancel()
-        remainingSec = ExamEngine.EXAM_DURATION_SECONDS
+        remainingSec = startSec.coerceAtLeast(1)
+        lastTickSaveSec = remainingSec
         timer = object : CountDownTimer(remainingSec * 1000L, 1000L) {
             override fun onTick(millisUntilFinished: Long) {
                 remainingSec = (millisUntilFinished / 1000L).toInt()
                 binding.tvTimer.text = TextFormatter.formatTimer(remainingSec)
+                if (lastTickSaveSec - remainingSec >= 5) {
+                    lastTickSaveSec = remainingSec
+                    persistDraftNow()
+                }
                 when {
                     remainingSec < 60 -> {
                         binding.tvTimer.setBackgroundResource(R.drawable.bg_pill_crimson)
@@ -183,7 +258,6 @@ class ExamActivity : AppCompatActivity() {
         binding.tvProgressCounter.text = "Câu ${currentIndex + 1}/${questions.size} • Đã chọn ${answers.size}"
         binding.tvQuestionIdBadge.text = "Câu ${currentIndex + 1} • ID #${q.id}"
         binding.tvChapterBadge.text = ChapterMeta.shortName(q.chapter)
-        // Show critical badge during Practice/Drill mode; hide in Real Exam simulation until graded
         binding.tvCriticalBadge.visibility =
             if (q.isCritical && (isPracticeMode || !isOfficial)) View.VISIBLE else View.GONE
         binding.tvQuestionText.text = q.question
@@ -196,7 +270,6 @@ class ExamActivity : AppCompatActivity() {
             binding.imageContainer.visibility = View.GONE
         }
 
-        // Answer options
         binding.optionsContainer.removeAllViews()
         val inflater = LayoutInflater.from(this)
         q.options.forEachIndexed { idx, optText ->
@@ -221,12 +294,12 @@ class ExamActivity : AppCompatActivity() {
             )
 
             ob.optionRoot.setOnClickListener {
-                // Allow changing choice in Real Exam mode; record outcome immediately in Practice Mode
                 if (isPracticeMode && chosen != null) return@setOnClickListener
                 answers[q.id] = idx
+                // Save immediately to SQLite on every answer tap!
+                persistDraftNow()
                 if (isPracticeMode) {
-                    val repo = BPassApp.repo(this)
-                    repo.db.recordAnswerOutcome(
+                    BPassApp.repo(this).db.recordAnswerOutcome(
                         questionId = q.id,
                         patternId = q.patternId,
                         isCritical = q.isCritical,
@@ -240,22 +313,15 @@ class ExamActivity : AppCompatActivity() {
             binding.optionsContainer.addView(ob.root)
         }
 
-        // Instant 3-tier tip in Practice Mode after selecting
+        // Ultra-short 3-Block explanation in Practice Mode
         if (isPracticeMode && chosen != null) {
             binding.instantTipCard.visibility = View.VISIBLE
-            binding.tvTipPattern.text = "🏷️ DẠNG CÂU: ${q.patternName}"
+            binding.tvTipPattern.text = "👀 DẠNG: ${q.patternName}"
             binding.tvTipCritical.visibility = if (q.isCritical) View.VISIBLE else View.GONE
-            val emerald = ContextCompat.getColor(this, R.color.accent_emerald)
-            val amber = ContextCompat.getColor(this, R.color.accent_amber)
-            binding.tvTipQuickSolve.text = TextFormatter.formatBold(
-                "🎯 CÁCH CHỐT: ${q.quickSolve}",
-                emerald
-            )
-            binding.tvTipHack.text = TextFormatter.formatBold(
-                "💡 MẸO 3 GIÂY: ${q.hackTip}",
-                amber
-            )
+            binding.tvTipQuickSolve.text = "✅ CHỐT: ${q.quickSolve}"
+            binding.tvTipHack.text = "🧠 KHUNG: ${q.hackTip}"
             binding.btnTipOpenFramework.setOnClickListener {
+                persistDraftNow()
                 val intent = Intent(this, MainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     putExtra(MainActivity.EXTRA_OPEN_FRAMEWORK_REF, q.frameworkRef)
@@ -304,6 +370,7 @@ class ExamActivity : AppCompatActivity() {
             setPadding(24, 28, 24, 36)
             adapter = SlotAdapter { idx ->
                 currentIndex = idx
+                persistDraftNow()
                 renderCurrentQuestion()
                 sheet.dismiss()
             }
@@ -313,15 +380,17 @@ class ExamActivity : AppCompatActivity() {
     }
 
     private fun confirmExit() {
-        if (answers.isEmpty()) {
+        if (answers.isEmpty() && currentIndex == 0) {
             finish()
             return
         }
+        // Always save immediately before showing exit choices
+        persistDraftNow()
         MaterialAlertDialogBuilder(this)
-            .setTitle("Thoát khỏi bài làm?")
-            .setMessage("Bạn đã trả lời ${answers.size}/${questions.size} câu. Nộp bài để xem chữa bài hay thoát?")
-            .setPositiveButton("Nộp & Chấm") { _, _ -> submitAndFinish() }
-            .setNegativeButton("Thoát", { _, _ -> finish() })
+            .setTitle("Bài làm đã được tự lưu")
+            .setMessage("Bạn đã chọn ${answers.size}/${questions.size} câu. Lần sau mở lại sẽ tiếp tục đúng vị trí này.")
+            .setPositiveButton("Lưu & thoát") { _, _ -> finish() }
+            .setNegativeButton("Nộp & chấm") { _, _ -> submitAndFinish() }
             .setNeutralButton("Làm tiếp", null)
             .show()
     }
@@ -357,12 +426,10 @@ class ExamActivity : AppCompatActivity() {
         )
 
         val repo = BPassApp.repo(this)
-        // Record every question outcome into wrong-question notebook & critical progress
         for (q in questions) {
             val chosen = answers[q.id]
             val correct = chosen != null && chosen == q.correctIndex
             if (!(isPracticeMode && chosen != null)) {
-                // Avoid double-incrementing wrong count if already recorded live in practice mode
                 repo.db.recordAnswerOutcome(
                     questionId = q.id,
                     patternId = q.patternId,
@@ -373,6 +440,8 @@ class ExamActivity : AppCompatActivity() {
             }
         }
 
+        // Clear active draft and persist complete submitted history (including wrong_ids_json!)
+        repo.db.clearInProgress(examId)
         val attemptRowId = repo.db.saveExamAttempt(
             ExamAttempt(
                 examId = examId,
@@ -385,7 +454,8 @@ class ExamActivity : AppCompatActivity() {
                 durationSec = elapsedSec,
                 timestampMs = System.currentTimeMillis(),
                 questionIds = questions.map { it.id },
-                answers = HashMap(answers)
+                answers = HashMap(answers),
+                wrongIds = result.wrongQuestionIds
             )
         )
 
@@ -454,5 +524,6 @@ class ExamActivity : AppCompatActivity() {
         const val EXTRA_START_PRACTICE_MODE = "extra_start_practice_mode"
         const val EXTRA_CLEAR_WRONG_ON_CORRECT = "extra_clear_wrong_on_correct"
         const val EXTRA_QUESTION_IDS = "extra_question_ids"
+        const val EXTRA_RESET_DRAFT = "extra_reset_draft"
     }
 }

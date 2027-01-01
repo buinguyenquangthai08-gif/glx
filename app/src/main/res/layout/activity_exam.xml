@@ -268,15 +268,15 @@
                 android:layout_marginTop="14dp"
                 android:orientation="vertical" />
 
-            <!-- Instant 3-Tier Explanation Box (Practice Mode) -->
+            <!-- Instant 3-Block Explanation Box (Practice Mode) -->
             <LinearLayout
                 android:id="@+id/instantTipCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="12dp"
                 android:background="@drawable/bg_card_amber_outline"
                 android:orientation="vertical"
-                android:padding="14dp"
+                android:padding="12dp"
                 android:visibility="gone">
 
                 <LinearLayout
@@ -291,7 +291,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:textColor="@color/accent_sky_text"
-                        android:textSize="12sp"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -312,34 +312,37 @@
                     android:id="@+id/tvTipQuickSolve"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:lineSpacingMultiplier="1.25"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13.5sp" />
+                    android:layout_marginTop="6dp"
+                    android:background="@color/bg_surface"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="7dp"
+                    android:textColor="@color/accent_emerald_text"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tvTipHack"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:background="@color/bg_surface"
-                    android:padding="10dp"
+                    android:layout_marginTop="6dp"
+                    android:paddingHorizontal="2dp"
                     android:textColor="@color/accent_amber_text"
-                    android:textSize="12.5sp" />
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnTipOpenFramework"
                     style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:layout_marginTop="4dp"
+                    android:layout_height="34dp"
+                    android:layout_marginTop="2dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:paddingHorizontal="4dp"
+                    android:paddingHorizontal="2dp"
                     android:text="Mở Khung Dạng Này →"
                     android:textAllCaps="false"
                     android:textColor="@color/accent_sky"
-                    android:textSize="12.5sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>

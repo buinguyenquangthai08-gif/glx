@@ -34,10 +34,73 @@ class FrameworkFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        populateRescueBoard()
         populateCheatContent()
         setupRoadmap()
         setupExpandableCards()
         setupQuickTests()
+    }
+
+    private fun populateRescueBoard() {
+        val ctx = requireContext()
+        val crimson = ContextCompat.getColor(ctx, R.color.accent_crimson)
+        val emerald = ContextCompat.getColor(ctx, R.color.accent_emerald)
+        val sky = ContextCompat.getColor(ctx, R.color.accent_sky)
+        val amber = ContextCompat.getColor(ctx, R.color.accent_amber)
+
+        binding.tvRescue1.text = TextFormatter.formatBold(
+            "**1. ĐIỂM LIỆT (5 từ khóa auto chọn)**\n" +
+                "• **Nghiêm cấm / Không được phép**\n" +
+                "• **Giảm tốc, nhường đường, đi sát phải**\n" +
+                "• **Cao tốc:** cấm lùi, quay đầu, làn khẩn\n" +
+                "• **Cồn = 0 tuyệt đối** • Ray dừng **5m**",
+            crimson
+        )
+
+        binding.tvRescue2.text = TextFormatter.formatBold(
+            "**2. SA HÌNH (5 bước bất bại)**\n" +
+                "• **B1 Chớm:** lọt hẳn giao lộ → đi trước\n" +
+                "• **B2 Ưu:** **Hỏa → Quân → Công → Thương**\n" +
+                "• **B3 Đường:** thoi vàng / mũi tên đậm\n" +
+                "• **B4–5 Hướng:** phải trống → phải → thẳng → trái • Vòng xuyến nhường **TRÁI**",
+            emerald
+        )
+
+        binding.tvRescue3.text = TextFormatter.formatBold(
+            "**3. BIỂN BÁO (1 giây nhận diện)**\n" +
+                "• **Tròn đỏ:** Cấm • **Tam giác vàng:** Nguy hiểm\n" +
+                "• **Tròn xanh:** Hiệu lệnh • **Vuông xanh:** Chỉ dẫn\n" +
+                "• **Cấm nhỏ cấm lớn:** Con → Tải → Kéo → Moóc\n" +
+                "• **Cấm rẽ trái KHÔNG cấm quay đầu**",
+            sky
+        )
+
+        binding.tvRescue4.text = TextFormatter.formatBold(
+            "**4. TỐC ĐỘ & KHOẢNG CÁCH**\n" +
+                "• **Trong phố:** đôi **60** | thường **50**\n" +
+                "• **Ngoài phố:** **90 – 80 – 70 – 60** (1 làn trừ 10)\n" +
+                "• **Mốc:** **28 chỗ**, **3.5 tấn** • gắn máy **40**\n" +
+                "• **Khoảng cách ≈ V_max − 30** (60→35, 80→55, 100→70, 120→100)",
+            amber
+        )
+
+        binding.tvRescue5.text = TextFormatter.formatBold(
+            "**5. CON SỐ BẰNG B 2025**\n" +
+                "• **18 tuổi** • **≤ 8 chỗ** • **≤ 3.5 tấn**\n" +
+                "• Lái liên tục **≤ 4h** • trong ngày **≤ 10h**\n" +
+                "• Cách đường ray **5m** • sát lề **≤ 0.25m**\n" +
+                "• Đỗ cách xe đỗ ngược bên **≥ 20m**",
+            sky
+        )
+
+        binding.tvRescue6.text = TextFormatter.formatBold(
+            "**6. KỸ THUẬT & CẤU TẠO (Nối 1-1)**\n" +
+                "• **Dốc / đèo dài** → về **số thấp**\n" +
+                "• **Ly hợp (côn)** → ngắt / truyền động\n" +
+                "• **Hộp số** → chuyển động **lùi**\n" +
+                "• **Ắc quy** → **tích điện** • Đèn mưa đêm: **cốt**",
+            emerald
+        )
     }
 
     private fun populateCheatContent() {
@@ -164,9 +227,10 @@ class FrameworkFragment : Fragment() {
         val ids = ExamEngine.pickQuickTest5(repo.getQuestions(), ref)
         val intent = Intent(requireContext(), ExamActivity::class.java).apply {
             putExtra(ExamActivity.EXTRA_TITLE, title)
-            putExtra(ExamActivity.EXTRA_EXAM_ID, -1)
+            putExtra(ExamActivity.EXTRA_EXAM_ID, vn.bpass48h.gplx.model.DrillIds.quickTestId(ref))
             putExtra(ExamActivity.EXTRA_IS_OFFICIAL, false)
             putExtra(ExamActivity.EXTRA_START_PRACTICE_MODE, true)
+            putExtra(ExamActivity.EXTRA_RESET_DRAFT, true)
             putIntegerArrayListExtra(ExamActivity.EXTRA_QUESTION_IDS, ArrayList(ids))
         }
         startActivity(intent)

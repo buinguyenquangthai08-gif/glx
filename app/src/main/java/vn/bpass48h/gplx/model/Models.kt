@@ -21,9 +21,22 @@ data class ExamTemplate(
     val questionIds: List<Int>
 )
 
+data class ExamInProgress(
+    val examId: Int,
+    val title: String,
+    val isOfficial: Boolean,
+    val isPracticeMode: Boolean,
+    val questionIds: List<Int>,
+    val answers: Map<Int, Int>,
+    val flaggedIds: Set<Int>,
+    val currentIndex: Int,
+    val remainingSeconds: Int,
+    val updatedAtMs: Long
+)
+
 data class ExamAttempt(
     val rowId: Long = 0,
-    val examId: Int, // 1..30 for fixed exams, 0 for random, -1 for drill
+    val examId: Int, // 1..30 fixed, 0 random, negative keys for drills
     val isRandom: Boolean,
     val score: Int,
     val total: Int,
@@ -33,7 +46,8 @@ data class ExamAttempt(
     val durationSec: Int,
     val timestampMs: Long,
     val questionIds: List<Int>,
-    val answers: Map<Int, Int> // questionId -> selected option index
+    val answers: Map<Int, Int>,
+    val wrongIds: List<Int> = emptyList()
 )
 
 data class WeakPatternStat(
@@ -62,7 +76,9 @@ data class ExamResult(
 data class ExamCardUi(
     val examId: Int,
     val title: String,
-    val bestAttempt: ExamAttempt?
+    val latestAttempt: ExamAttempt?,
+    val hasPassedOnce: Boolean,
+    val inProgress: ExamInProgress?
 )
 
 data class ImportValidationResult(
@@ -82,9 +98,21 @@ object FrameworkRefs {
     const val TAB2_HIERARCHY = "TAB2_HIERARCHY"
     const val TAB2_PAIRS = "TAB2_PAIRS"
 
-    fun tabIndexFor(ref: String): Int {
-        return if (ref.startsWith("TAB2_")) 1 else 0
-    }
+    fun tabIndexFor(ref: String): Int = if (ref.startsWith("TAB2_")) 1 else 0
+}
+
+object DrillIds {
+    const val RANDOM_EXAM = 0
+    const val CRITICAL_ALL = -101
+    const val CRITICAL_REMAINING = -102
+    const val WRONG_ALL = -103
+    const val WRONG_PATTERN_BASE = -300
+    const val CHAPTER_BASE = -200 // -201..-206
+    const val QUICK_TEST_BASE = -400
+    const val RETRY_WRONG = -500
+
+    fun chapterId(chapter: Int): Int = CHAPTER_BASE - chapter
+    fun quickTestId(ref: String): Int = QUICK_TEST_BASE - kotlin.math.abs(ref.hashCode() % 100)
 }
 
 object ChapterMeta {

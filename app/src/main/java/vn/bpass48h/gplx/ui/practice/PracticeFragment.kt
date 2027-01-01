@@ -14,6 +14,7 @@ import vn.bpass48h.gplx.R
 import vn.bpass48h.gplx.databinding.FragmentPracticeBinding
 import vn.bpass48h.gplx.databinding.ItemWrongPatternBinding
 import vn.bpass48h.gplx.model.ChapterMeta
+import vn.bpass48h.gplx.model.DrillIds
 import vn.bpass48h.gplx.ui.exam.ExamActivity
 import vn.bpass48h.gplx.util.AssetImageLoader
 
@@ -77,7 +78,7 @@ class PracticeFragment : Fragment() {
     private fun setupCriticalButtons() {
         binding.btnDrillAllCritical.setOnClickListener {
             val crit = BPassApp.repo(requireContext()).getCriticalQuestions()
-            launchDrill("Cày 60 Câu Điểm Liệt", crit.map { it.id }, clearWrongOnCorrect = true)
+            launchDrill(DrillIds.CRITICAL_ALL, "Cày 60 Câu Điểm Liệt", crit.map { it.id }, clearWrongOnCorrect = true)
         }
         binding.btnDrillRemainingCritical.setOnClickListener {
             val repo = BPassApp.repo(requireContext())
@@ -88,12 +89,12 @@ class PracticeFragment : Fragment() {
                     .setTitle("Xuất sắc! 60/60")
                     .setMessage("Bạn đã trả lời đúng toàn bộ 60 câu điểm liệt! Có muốn ôn lại cả 60 câu không?")
                     .setPositiveButton("Ôn lại") { _, _ ->
-                        launchDrill("Ôn lại 60 Điểm Liệt", repo.getCriticalQuestions().map { it.id }, true)
+                        launchDrill(DrillIds.CRITICAL_ALL, "Ôn lại 60 Điểm Liệt", repo.getCriticalQuestions().map { it.id }, true)
                     }
                     .setNegativeButton("Đóng", null)
                     .show()
             } else {
-                launchDrill("Câu Điểm Liệt Chưa Đạt (${remaining.size})", remaining.map { it.id }, true)
+                launchDrill(DrillIds.CRITICAL_REMAINING, "Câu Điểm Liệt Chưa Đạt (${remaining.size})", remaining.map { it.id }, true)
             }
         }
     }
@@ -185,13 +186,14 @@ class PracticeFragment : Fragment() {
                 row.tvPatternLabel.text = g.patternName
                 row.tvPatternAction.text = "Cày →"
                 row.root.setOnClickListener {
-                    launchDrill("Vá lỗ hổng: ${g.patternName}", g.questionIds, clearWrongOnCorrect = true)
+                    val pid = DrillIds.WRONG_PATTERN_BASE - kotlin.math.abs(g.patternId.hashCode() % 90)
+                    launchDrill(pid, "Vá lỗ hổng: ${g.patternName}", g.questionIds, clearWrongOnCorrect = true)
                 }
                 binding.containerWrongGroups.addView(row.root)
             }
             binding.btnDrillAllWrong.setOnClickListener {
                 val allWrongIds = groups.flatMap { it.questionIds }
-                launchDrill("Cày sạch câu sai ($totalWrong câu)", allWrongIds, clearWrongOnCorrect = true)
+                launchDrill(DrillIds.WRONG_ALL, "Cày sạch câu sai ($totalWrong câu)", allWrongIds, clearWrongOnCorrect = true)
             }
             binding.btnClearWrong.setOnClickListener {
                 MaterialAlertDialogBuilder(requireContext())
@@ -219,7 +221,7 @@ class PracticeFragment : Fragment() {
             row.tvPatternAction.text = "Học →"
             row.tvPatternAction.setTextColor(requireContext().getColor(R.color.accent_sky))
             row.root.setOnClickListener {
-                launchDrill("Chương $ch: ${ChapterMeta.shortName(ch)}", chQs.map { it.id }, clearWrongOnCorrect = true)
+                launchDrill(DrillIds.chapterId(ch), "Chương $ch: ${ChapterMeta.shortName(ch)}", chQs.map { it.id }, clearWrongOnCorrect = true)
             }
             binding.containerChapters.addView(row.root)
         }
@@ -234,11 +236,11 @@ class PracticeFragment : Fragment() {
         binding.btnRestoreDefault.visibility = if (isCustom) View.VISIBLE else View.GONE
     }
 
-    private fun launchDrill(title: String, qids: List<Int>, clearWrongOnCorrect: Boolean) {
+    private fun launchDrill(drillId: Int, title: String, qids: List<Int>, clearWrongOnCorrect: Boolean) {
         if (qids.isEmpty()) return
         val intent = Intent(requireContext(), ExamActivity::class.java).apply {
             putExtra(ExamActivity.EXTRA_TITLE, title)
-            putExtra(ExamActivity.EXTRA_EXAM_ID, -1)
+            putExtra(ExamActivity.EXTRA_EXAM_ID, drillId)
             putExtra(ExamActivity.EXTRA_IS_OFFICIAL, false)
             putExtra(ExamActivity.EXTRA_START_PRACTICE_MODE, true)
             putExtra(ExamActivity.EXTRA_CLEAR_WRONG_ON_CORRECT, clearWrongOnCorrect)

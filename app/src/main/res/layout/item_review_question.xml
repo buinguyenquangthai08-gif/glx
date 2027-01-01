@@ -11,9 +11,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="14dp">
+        android:padding="12dp">
 
-        <!-- Tier 1: Pattern + Critical badge + Result status -->
+        <!-- Status header row -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -24,24 +24,22 @@
                 android:id="@+id/tvReviewStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_pill_emerald"
+                android:background="@drawable/bg_pill_crimson"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="2dp"
-                android:text="ĐÚNG"
-                android:textColor="@color/accent_emerald_text"
+                android:text="SAI"
+                android:textColor="@color/accent_crimson_text"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/tvReviewPattern"
+                android:id="@+id/tvReviewId"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="🏷️ DẠNG CÂU: ..."
-                android:textColor="@color/accent_sky_text"
+                android:text="Câu 1 • ID #1"
+                android:textColor="@color/text_secondary"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />
 
@@ -64,7 +62,7 @@
             android:id="@+id/tvReviewQuestion"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="6dp"
             android:textColor="@color/text_primary"
             android:textSize="14.5sp"
             android:textStyle="bold" />
@@ -73,78 +71,75 @@
             android:id="@+id/ivReviewImage"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="6dp"
             android:adjustViewBounds="true"
             android:background="@color/sign_bg_white"
             android:contentDescription="Hình minh họa"
-            android:maxHeight="170dp"
+            android:maxHeight="155dp"
             android:padding="2dp"
             android:visibility="gone" />
 
-        <!-- Chosen vs Correct -->
-        <TextView
-            android:id="@+id/tvChosenAnswer"
+        <!-- Compact bordered answer choices (red = chosen wrong, green = correct) -->
+        <LinearLayout
+            android:id="@+id/containerReviewOptions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:textColor="@color/accent_crimson_text"
-            android:textSize="12.5sp" />
+            android:orientation="vertical" />
 
-        <TextView
-            android:id="@+id/tvCorrectAnswer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:textColor="@color/accent_emerald_text"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <!-- Tier 2: Cách chốt đáp án -->
-        <TextView
-            android:id="@+id/tvQuickSolve"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@color/bg_surface_elevated"
-            android:lineSpacingMultiplier="1.25"
-            android:padding="10dp"
-            android:textColor="@color/text_primary"
-            android:textSize="12.5sp" />
-
-        <!-- Tier 3: Mẹo 3 giây + jump button -->
+        <!-- Ultra-short 3-Block breakdown (no scrolling needed!) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:background="@drawable/bg_card_amber_outline"
             android:orientation="vertical"
-            android:padding="10dp">
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="8dp">
 
             <TextView
-                android:id="@+id/tvHackTip"
+                android:id="@+id/tvBlockPattern"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:lineSpacingMultiplier="1.22"
+                android:textColor="@color/accent_sky_text"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvBlockChot"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:textColor="@color/accent_emerald_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvBlockKhung"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
                 android:textColor="@color/accent_amber_text"
-                android:textSize="12.5sp" />
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnOpenFramework"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:layout_marginTop="2dp"
+                android:layout_height="30dp"
+                android:layout_marginTop="1dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:paddingHorizontal="2dp"
                 android:text="@string/btn_open_framework"
                 android:textAllCaps="false"
                 android:textColor="@color/accent_sky"
-                android:textSize="12sp"
+                android:textSize="11.5sp"
                 android:textStyle="bold"
                 app:icon="@drawable/ic_arrow_forward"
                 app:iconGravity="end"
-                app:iconSize="15dp"
+                app:iconSize="14dp"
                 app:iconTint="@color/accent_sky" />
         </LinearLayout>
     </LinearLayout>

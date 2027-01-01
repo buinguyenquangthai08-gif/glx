@@ -2,24 +2,54 @@ package vn.bpass48h.gplx.data
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import org.json.JSONArray
-import org.json.JSONObject
 import vn.bpass48h.gplx.model.ExamAttempt
+import vn.bpass48h.gplx.model.ExamInProgress
 
 /**
- * Lightweight SQLiteOpenHelper persisting:
- * - Attempt history for all 30 fixed exams + random exams
- * - Wrong-question notebook (grouped by pattern_id in UI)
- * - 60 critical-question mastery status
+ * Lightweight SQLiteOpenHelper (v2) persisting:
+ * - exam_in_progress: instant auto-save draft per exam/drill (answers, current_index, remaining_seconds)
+ * - exam_history: complete submitted history (score, passed, answers_json, wrong_ids_json, timestamp)
+ * - wrong_questions: cross-exam wrong notebook grouped by pattern_id
+ * - critical_progress: 60 official critical-question mastery status
  */
 class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
+        createCoreTables(db)
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Non-destructive upgrade: create new tables and migrate any legacy exam_attempts rows
+        createCoreTables(db)
+        if (oldVersion < 2) {
+            migrateLegacyAttemptsToHistory(db)
+        }
+    }
+
+    private fun createCoreTables(db: SQLiteDatabase) {
         db.execSQL(
             """
-            CREATE TABLE exam_attempts (
+            CREATE TABLE IF NOT EXISTS exam_in_progress (
+                exam_id INTEGER PRIMARY KEY,
+                title TEXT NOT NULL,
+                is_official INTEGER NOT NULL,
+                is_practice_mode INTEGER NOT NULL,
+                question_ids_json TEXT NOT NULL,
+                answers_json TEXT NOT NULL,
+                flagged_ids_json TEXT NOT NULL,
+                current_index INTEGER NOT NULL,
+                remaining_seconds INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS exam_history (
                 row_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 exam_id INTEGER NOT NULL,
                 is_random INTEGER NOT NULL,
@@ -29,17 +59,19 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
                 failed_critical INTEGER NOT NULL,
                 failed_critical_ids TEXT NOT NULL,
                 duration_sec INTEGER NOT NULL,
-                timestamp_ms INTEGER NOT NULL,
+                timestamp INTEGER NOT NULL,
                 question_ids_json TEXT NOT NULL,
-                answers_json TEXT NOT NULL
+                answers_json TEXT NOT NULL,
+                wrong_ids_json TEXT NOT NULL
             )
             """.trimIndent()
         )
-        db.execSQL("CREATE INDEX idx_attempts_exam_id ON exam_attempts(exam_id)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_history_exam_id ON exam_history(exam_id)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_history_timestamp ON exam_history(timestamp DESC)")
 
         db.execSQL(
             """
-            CREATE TABLE wrong_questions (
+            CREATE TABLE IF NOT EXISTS wrong_questions (
                 question_id INTEGER PRIMARY KEY,
                 pattern_id TEXT NOT NULL,
                 wrong_count INTEGER NOT NULL,
@@ -51,7 +83,7 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
 
         db.execSQL(
             """
-            CREATE TABLE critical_progress (
+            CREATE TABLE IF NOT EXISTS critical_progress (
                 question_id INTEGER PRIMARY KEY,
                 is_correct INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
@@ -60,15 +92,80 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS exam_attempts")
-        db.execSQL("DROP TABLE IF EXISTS wrong_questions")
-        db.execSQL("DROP TABLE IF EXISTS critical_progress")
-        onCreate(db)
+    private fun migrateLegacyAttemptsToHistory(db: SQLiteDatabase) {
+        val hasLegacy = db.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='exam_attempts'",
+            null
+        ).use { it.moveToFirst() }
+        if (!hasLegacy) return
+        db.execSQL(
+            """
+            INSERT INTO exam_history (
+                exam_id, is_random, score, total, passed, failed_critical,
+                failed_critical_ids, duration_sec, timestamp, question_ids_json,
+                answers_json, wrong_ids_json
+            )
+            SELECT
+                exam_id, is_random, score, total, passed, failed_critical,
+                failed_critical_ids, duration_sec, timestamp_ms, question_ids_json,
+                answers_json, '[]'
+            FROM exam_attempts
+            """.trimIndent()
+        )
     }
 
+    // ---- In-progress auto-save ----
+    fun saveInProgress(draft: ExamInProgress) {
+        val values = ContentValues().apply {
+            put("exam_id", draft.examId)
+            put("title", draft.title)
+            put("is_official", if (draft.isOfficial) 1 else 0)
+            put("is_practice_mode", if (draft.isPracticeMode) 1 else 0)
+            put("question_ids_json", ExamStateCodec.encodeIntList(draft.questionIds))
+            put("answers_json", ExamStateCodec.encodeAnswers(draft.answers))
+            put("flagged_ids_json", ExamStateCodec.encodeIntList(draft.flaggedIds))
+            put("current_index", draft.currentIndex)
+            put("remaining_seconds", draft.remainingSeconds)
+            put("updated_at", draft.updatedAtMs)
+        }
+        writableDatabase.insertWithOnConflict(
+            "exam_in_progress",
+            null,
+            values,
+            SQLiteDatabase.CONFLICT_REPLACE
+        )
+    }
+
+    fun getInProgress(examId: Int): ExamInProgress? {
+        readableDatabase.rawQuery(
+            "SELECT * FROM exam_in_progress WHERE exam_id = ?",
+            arrayOf(examId.toString())
+        ).use { c ->
+            if (!c.moveToFirst()) return null
+            return readInProgress(c)
+        }
+    }
+
+    fun getAllInProgressByExam(): Map<Int, ExamInProgress> {
+        val map = HashMap<Int, ExamInProgress>()
+        readableDatabase.rawQuery(
+            "SELECT * FROM exam_in_progress WHERE exam_id BETWEEN 1 AND 30",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val d = readInProgress(c)
+                map[d.examId] = d
+            }
+        }
+        return map
+    }
+
+    fun clearInProgress(examId: Int) {
+        writableDatabase.delete("exam_in_progress", "exam_id = ?", arrayOf(examId.toString()))
+    }
+
+    // ---- History (submitted attempts) ----
     fun saveExamAttempt(attempt: ExamAttempt): Long {
-        val db = writableDatabase
         val values = ContentValues().apply {
             put("exam_id", attempt.examId)
             put("is_random", if (attempt.isRandom) 1 else 0)
@@ -78,19 +175,17 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
             put("failed_critical", if (attempt.failedCritical) 1 else 0)
             put("failed_critical_ids", attempt.failedCriticalIds.joinToString(","))
             put("duration_sec", attempt.durationSec)
-            put("timestamp_ms", attempt.timestampMs)
-            put("question_ids_json", JSONArray(attempt.questionIds).toString())
-            val ansObj = JSONObject()
-            attempt.answers.forEach { (k, v) -> ansObj.put(k.toString(), v) }
-            put("answers_json", ansObj.toString())
+            put("timestamp", attempt.timestampMs)
+            put("question_ids_json", ExamStateCodec.encodeIntList(attempt.questionIds))
+            put("answers_json", ExamStateCodec.encodeAnswers(attempt.answers))
+            put("wrong_ids_json", ExamStateCodec.encodeIntList(attempt.wrongIds))
         }
-        return db.insert("exam_attempts", null, values)
+        return writableDatabase.insert("exam_history", null, values)
     }
 
     fun getAttemptByRowId(rowId: Long): ExamAttempt? {
-        val db = readableDatabase
-        db.rawQuery(
-            "SELECT * FROM exam_attempts WHERE row_id = ?",
+        readableDatabase.rawQuery(
+            "SELECT * FROM exam_history WHERE row_id = ?",
             arrayOf(rowId.toString())
         ).use { cursor ->
             if (!cursor.moveToFirst()) return null
@@ -98,39 +193,45 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
         }
     }
 
-    fun getBestAttemptsByExam(): Map<Int, ExamAttempt> {
-        val db = readableDatabase
-        val best = HashMap<Int, ExamAttempt>()
-        db.rawQuery(
-            "SELECT * FROM exam_attempts WHERE exam_id BETWEEN 1 AND 30 ORDER BY timestamp_ms DESC",
+    fun getLatestAttemptsByExam(): Map<Int, ExamAttempt> {
+        val latest = HashMap<Int, ExamAttempt>()
+        readableDatabase.rawQuery(
+            "SELECT * FROM exam_history WHERE exam_id BETWEEN 1 AND 30 ORDER BY timestamp DESC, row_id DESC",
             null
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 val a = readAttempt(cursor)
-                val existing = best[a.examId]
-                if (existing == null || isBetter(a, existing)) {
-                    best[a.examId] = a
+                if (!latest.containsKey(a.examId)) {
+                    latest[a.examId] = a
                 }
             }
         }
-        return best
+        return latest
     }
 
-    private fun isBetter(candidate: ExamAttempt, current: ExamAttempt): Boolean {
-        if (candidate.passed != current.passed) return candidate.passed
-        if (candidate.score != current.score) return candidate.score > current.score
-        return candidate.timestampMs > current.timestampMs
+    fun getPassedExamIds(): Set<Int> {
+        val passed = HashSet<Int>()
+        readableDatabase.rawQuery(
+            "SELECT DISTINCT exam_id FROM exam_history WHERE exam_id BETWEEN 1 AND 30 AND passed = 1",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                passed.add(cursor.getInt(0))
+            }
+        }
+        return passed
     }
 
     fun getTotalAttemptsCount(): Int {
         readableDatabase.rawQuery(
-            "SELECT COUNT(*) FROM exam_attempts WHERE exam_id >= 0",
+            "SELECT COUNT(*) FROM exam_history WHERE exam_id >= 0",
             null
         ).use { cursor ->
             return if (cursor.moveToFirst()) cursor.getInt(0) else 0
         }
     }
 
+    // ---- Wrong notebook & critical mastery ----
     fun recordAnswerOutcome(
         questionId: Int,
         patternId: String,
@@ -142,15 +243,8 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
         val db = writableDatabase
         if (isCorrect) {
             if (isDrillClearing) {
-                val cv = ContentValues().apply {
-                    put("resolved", 1)
-                }
-                db.update(
-                    "wrong_questions",
-                    cv,
-                    "question_id = ?",
-                    arrayOf(questionId.toString())
-                )
+                val cv = ContentValues().apply { put("resolved", 1) }
+                db.update("wrong_questions", cv, "question_id = ?", arrayOf(questionId.toString()))
             }
         } else {
             db.rawQuery(
@@ -165,12 +259,7 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
                     put("last_wrong_at", now)
                     put("resolved", 0)
                 }
-                db.insertWithOnConflict(
-                    "wrong_questions",
-                    null,
-                    cv,
-                    SQLiteDatabase.CONFLICT_REPLACE
-                )
+                db.insertWithOnConflict("wrong_questions", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
             }
         }
 
@@ -180,12 +269,7 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
                 put("is_correct", if (isCorrect) 1 else 0)
                 put("updated_at", now)
             }
-            db.insertWithOnConflict(
-                "critical_progress",
-                null,
-                cv,
-                SQLiteDatabase.CONFLICT_REPLACE
-            )
+            db.insertWithOnConflict("critical_progress", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
         }
     }
 
@@ -221,28 +305,29 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
 
     fun resetAllProgress() {
         val db = writableDatabase
-        db.delete("exam_attempts", null, null)
+        db.delete("exam_in_progress", null, null)
+        db.delete("exam_history", null, null)
         db.delete("wrong_questions", null, null)
         db.delete("critical_progress", null, null)
     }
 
-    private fun readAttempt(c: android.database.Cursor): ExamAttempt {
-        val critRaw = c.getString(c.getColumnIndexOrThrow("failed_critical_ids"))
-        val critIds = if (critRaw.isNullOrBlank()) {
-            emptyList()
-        } else {
-            critRaw.split(",").mapNotNull { it.toIntOrNull() }
-        }
-        val qArr = JSONArray(c.getString(c.getColumnIndexOrThrow("question_ids_json")))
-        val qIds = List(qArr.length()) { idx -> qArr.getInt(idx) }
-        val ansObj = JSONObject(c.getString(c.getColumnIndexOrThrow("answers_json")))
-        val ansMap = HashMap<Int, Int>()
-        val keys = ansObj.keys()
-        while (keys.hasNext()) {
-            val k = keys.next()
-            k.toIntOrNull()?.let { qid -> ansMap[qid] = ansObj.getInt(k) }
-        }
-        return ExamAttempt(
+    private fun readInProgress(c: Cursor): ExamInProgress {
+        return ExamStateCodec.buildInProgress(
+            examId = c.getInt(c.getColumnIndexOrThrow("exam_id")),
+            title = c.getString(c.getColumnIndexOrThrow("title")),
+            isOfficial = c.getInt(c.getColumnIndexOrThrow("is_official")) == 1,
+            isPracticeMode = c.getInt(c.getColumnIndexOrThrow("is_practice_mode")) == 1,
+            questionIdsJson = c.getString(c.getColumnIndexOrThrow("question_ids_json")),
+            answersJson = c.getString(c.getColumnIndexOrThrow("answers_json")),
+            flaggedIdsJson = c.getString(c.getColumnIndexOrThrow("flagged_ids_json")),
+            currentIndex = c.getInt(c.getColumnIndexOrThrow("current_index")),
+            remainingSeconds = c.getInt(c.getColumnIndexOrThrow("remaining_seconds")),
+            updatedAtMs = c.getLong(c.getColumnIndexOrThrow("updated_at"))
+        )
+    }
+
+    private fun readAttempt(c: Cursor): ExamAttempt {
+        return ExamStateCodec.buildHistoryAttempt(
             rowId = c.getLong(c.getColumnIndexOrThrow("row_id")),
             examId = c.getInt(c.getColumnIndexOrThrow("exam_id")),
             isRandom = c.getInt(c.getColumnIndexOrThrow("is_random")) == 1,
@@ -250,16 +335,17 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
             total = c.getInt(c.getColumnIndexOrThrow("total")),
             passed = c.getInt(c.getColumnIndexOrThrow("passed")) == 1,
             failedCritical = c.getInt(c.getColumnIndexOrThrow("failed_critical")) == 1,
-            failedCriticalIds = critIds,
+            failedCriticalIdsRaw = c.getString(c.getColumnIndexOrThrow("failed_critical_ids")),
             durationSec = c.getInt(c.getColumnIndexOrThrow("duration_sec")),
-            timestampMs = c.getLong(c.getColumnIndexOrThrow("timestamp_ms")),
-            questionIds = qIds,
-            answers = ansMap
+            timestampMs = c.getLong(c.getColumnIndexOrThrow("timestamp")),
+            questionIdsJson = c.getString(c.getColumnIndexOrThrow("question_ids_json")),
+            answersJson = c.getString(c.getColumnIndexOrThrow("answers_json")),
+            wrongIdsJson = c.getString(c.getColumnIndexOrThrow("wrong_ids_json"))
         )
     }
 
     companion object {
         private const val DB_NAME = "bpass48h.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
     }
 }
